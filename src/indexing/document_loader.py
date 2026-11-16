@@ -6,7 +6,7 @@ def tokenize(text):
 def load_documents(folder=DATA_DIR):
     docs = {}
     for i in range(1, NUM_DOCS + 1): 
-        text = (folder / f"d{i}.txt").read_text()#generates the filename, reads file then returns its contents as a string.
+        text = (folder / f"d{i}.txt").read_text(encoding="utf-8")#generates the filename, reads file then returns its contents as a string.
         docs[f"d{i}"] = tokenize(text)
     return docs
 
