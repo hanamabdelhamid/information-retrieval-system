@@ -1,6 +1,5 @@
 import json
 from src.config import OUTPUT_DIR
-from src.indexing.document_loader import load_documents
 from src.indexing.positional_index import build_positional_index
 
 INDEX_FILE = OUTPUT_DIR / "index" / "positional_index.json"
@@ -31,7 +30,7 @@ def format_index(index):
 
 if __name__ == "__main__":
 
-    index = build_positional_index(load_documents())
+    index = build_positional_index()
     save_index(index)
     print(f"Positional Index ({len(index)} terms)\n")
     print(format_index(index))
