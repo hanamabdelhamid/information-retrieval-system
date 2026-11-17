@@ -10,11 +10,11 @@ INDEX_FILE = OUTPUT_DIR / "index" / "positional_index.json"
 '''
 def save_index(index, path=INDEX_FILE):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(index, indent=2))
+    path.write_text(json.dumps(index, indent=2),encoding="utf-8")
 
 
 def load_index(path=INDEX_FILE):
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def format_index(index):
