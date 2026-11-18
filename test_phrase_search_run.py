@@ -1,7 +1,7 @@
 
 from pyspark.sql import SparkSession
 
-from src.indexing.index_storage2 import load_index
+from src.indexing.index_storage import load_index
 from src.indexing.phrase_search import display_phrase_results, phrase_search
 
 
