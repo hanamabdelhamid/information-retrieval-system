@@ -17,20 +17,25 @@ class TestTerminalQueryParser(unittest.TestCase):
         self.assertEqual(query.vector_query, "sales growth")
 
     def test_and_query(self):
-        query = parse_query("Customer AND Service")
+        query = parse_query('"Customer Service" AND "Sales Growth"')
         self.assertEqual(query.query_type, "AND")
-        self.assertEqual(query.terms, ("customer", "service"))
+        self.assertEqual(
+            query.phrase_operands, ("customer service", "sales growth")
+        )
+        self.assertEqual(
+            query.terms, ("customer", "service", "sales", "growth")
+        )
 
     def test_and_not_query(self):
-        query = parse_query("customer AND NOT sales")
+        query = parse_query("customer service AND NOT sales growth")
         self.assertEqual(query.query_type, "AND NOT")
-        self.assertEqual(query.terms, ("customer",))
-        self.assertEqual(query.exclude_term, "sales")
-        self.assertEqual(query.vector_query, "customer")
+        self.assertEqual(query.terms, ("customer", "service"))
+        self.assertEqual(query.exclude_term, "sales growth")
+        self.assertEqual(query.vector_query, "customer service")
 
-    def test_invalid_and_not_query(self):
+    def test_invalid_and_not_query_with_unmatched_quote(self):
         with self.assertRaises(ValueError):
-            parse_query("customer service AND NOT sales")
+            parse_query('"customer service AND NOT sales growth')
 
     def test_empty_query(self):
         with self.assertRaises(ValueError):

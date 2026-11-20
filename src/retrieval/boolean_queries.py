@@ -1,7 +1,7 @@
 from pyspark.sql import SparkSession, functions as F
 
 from src.indexing.index_storage import load_index
-from src.indexing.phrase_search import index_to_dataframe
+from src.indexing.phrase_search import index_to_dataframe, phrase_search
 
 
 def _doc_sort_key(doc_id):
@@ -72,6 +72,55 @@ def boolean_and_not(spark, index, include_term, exclude_term):
     excluded = term_docs.filter(F.col("term") == exclude_term).select("doc_id").distinct()
 
     return _collect_docs(included.join(excluded, on="doc_id", how="left_anti"))
+
+
+def boolean_phrase_and(spark, index, phrases, phrase_results=None):
+    """Return documents present in the result set of every exact phrase.
+
+    This is the Boolean operation required by the project examples.  It is
+    deliberately different from :func:`boolean_and`: each operand is first
+    evaluated as an exact positional phrase, then the resulting document sets
+    are intersected.  For example, ``customer service AND sales growth``
+    returns only ``d5``.
+    """
+
+    if isinstance(phrases, str):
+        phrases = [phrases]
+
+    cleaned_phrases = [" ".join(phrase.lower().split()) for phrase in phrases]
+    if len(cleaned_phrases) < 2 or any(not phrase for phrase in cleaned_phrases):
+        raise ValueError("Phrase AND needs at least two non-empty phrases.")
+
+    phrase_document_sets = [
+        set(
+            (phrase_results or {}).get(phrase)
+            or phrase_search(spark, index, phrase)
+        )
+        for phrase in cleaned_phrases
+    ]
+    return sorted(set.intersection(*phrase_document_sets), key=_doc_sort_key)
+
+
+def boolean_phrase_and_not(
+    spark, index, include_phrase, exclude_phrase, phrase_results=None
+):
+    """Return exact matches of one phrase excluding exact matches of another."""
+
+    include_phrase = " ".join(include_phrase.lower().split())
+    exclude_phrase = " ".join(exclude_phrase.lower().split())
+    if not include_phrase or not exclude_phrase:
+        raise ValueError("Phrase AND NOT needs two non-empty phrases.")
+
+    phrase_results = phrase_results or {}
+    included = set(
+        phrase_results.get(include_phrase)
+        or phrase_search(spark, index, include_phrase)
+    )
+    excluded = set(
+        phrase_results.get(exclude_phrase)
+        or phrase_search(spark, index, exclude_phrase)
+    )
+    return sorted(included - excluded, key=_doc_sort_key)
 
 
 def format_boolean_result(label, query, doc_ids):

@@ -7,6 +7,8 @@ from src.indexing.index_storage import load_index
 from src.retrieval.boolean_queries import (
     boolean_and,
     boolean_and_not,
+    boolean_phrase_and,
+    boolean_phrase_and_not,
     format_boolean_result,
 )
 from src.utils.output_formatter import save_text
@@ -19,7 +21,9 @@ class TestBooleanQueries(unittest.TestCase):
         cls.spark = (
             SparkSession.builder
             .appName("BooleanQueriesTests")
-            .master("local[*]")
+            .master("local[2]")
+            .config("spark.ui.enabled", "false")
+            .config("spark.sql.shuffle.partitions", "2")
             .getOrCreate()
         )
         cls.spark.sparkContext.setLogLevel("ERROR")
@@ -77,6 +81,27 @@ class TestBooleanQueries(unittest.TestCase):
     def test_and_not_unknown_included_term(self):
         self.assertEqual(
             boolean_and_not(self.spark, self.index, "zzz", "sales"), []
+        )
+
+    def test_phrase_and_intersects_exact_phrase_results(self):
+        self.assertEqual(
+            boolean_phrase_and(
+                self.spark,
+                self.index,
+                ["customer service", "sales growth"],
+            ),
+            ["d5"],
+        )
+
+    def test_phrase_and_not_excludes_second_phrase_result_set(self):
+        self.assertEqual(
+            boolean_phrase_and_not(
+                self.spark,
+                self.index,
+                "customer service",
+                "sales growth",
+            ),
+            ["d1", "d2", "d10"],
         )
 
     def test_numeric_document_order(self):

@@ -49,18 +49,24 @@ class TestEndToEndRetrieval(unittest.TestCase):
             with self.subTest(query=query):
                 self.assertTrue(result["checks"]["positional_index"])
                 self.assertTrue(result["checks"]["phrase_search"])
-                self.assertTrue(result["checks"]["boolean_and"])
+                self.assertTrue(result["checks"]["boolean_phrase_operation"])
                 self.assertTrue(result["checks"]["query_vector"])
                 self.assertTrue(result["checks"]["similarity_and_ranking"])
                 self.assertTrue(result["checks"]["all_passed"])
 
-    def test_each_query_ranks_all_ten_documents(self):
+    def test_boolean_queries_rank_only_their_final_matches(self):
+        expected_lengths = {
+            "customer service": 10,
+            "sales growth": 10,
+            "customer service AND sales growth": 1,
+            "customer service AND NOT sales growth": 3,
+        }
         for query, result in self.results.items():
             with self.subTest(query=query):
-                self.assertEqual(len(result["ranking"]), 10)
+                self.assertEqual(len(result["ranking"]), expected_lengths[query])
                 self.assertEqual(
                     [rank for rank, _, _ in result["ranking"]],
-                    list(range(1, 11)),
+                    list(range(1, expected_lengths[query] + 1)),
                 )
 
 

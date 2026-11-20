@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This report explains how the system scores and ranks the ten business documents for four topic queries: `customer service`, `sales growth`, `market research`, and `product development`. The complete ranked score tables are saved in `outputs/queries/similarity_rankings.txt`, with one evidence file per query in the same folder.
+This report explains how the system scores and ranks the business documents for four assigned queries: `customer service`, `sales growth`, `customer service AND sales growth`, and `customer service AND NOT sales growth`. The complete ranked score tables are saved in `outputs/queries/similarity_rankings.txt`, with one evidence file per query in the same folder.
 
 ## Vector preparation
 
@@ -22,7 +22,7 @@ Because both vectors have already been normalized, their dot product equals cosi
 
 ## Ranking method
 
-For each query, the system calculates a score for all ten documents, including documents with no matching query term. It sorts the results from the largest cosine similarity score to the smallest. If two documents have exactly the same score, the system uses the numeric document ID as a deterministic tie-breaker, so `d2` is ordered before `d10`.
+For a plain phrase query, the system calculates a score for all ten documents, including documents with no matching query term. For a phrase Boolean query, it first keeps only the documents in the Boolean result set, then ranks those documents. The AND query vector contains the words from both phrases; the AND NOT query vector contains only the words from the included phrase. It sorts the results from the largest cosine similarity score to the smallest. If two documents have exactly the same score, the system uses the numeric document ID as a deterministic tie-breaker, so `d2` is ordered before `d10`.
 
 The rank is therefore the position after sorting: rank 1 is the most relevant document according to the TF-IDF cosine model. Ranking is based on term importance as well as term overlap: rare terms receive higher IDF weights, while terms that occur in many documents contribute less to a score.
 
@@ -32,6 +32,6 @@ Run `python -m src.main` to regenerate all evidence after changing the corpus or
 
 - `outputs/queries/similarity_customer_service.txt`
 - `outputs/queries/similarity_sales_growth.txt`
-- `outputs/queries/similarity_market_research.txt`
-- `outputs/queries/similarity_product_development.txt`
+- `outputs/queries/similarity_customer_service_and_sales_growth.txt`
+- `outputs/queries/similarity_customer_service_and_not_sales_growth.txt`
 - `outputs/queries/similarity_rankings.txt` containing all four tables together.

@@ -5,7 +5,7 @@ from pathlib import Path
 import math
 import re
 
-from pyspark.sql import SparkSession
+from pyspark.sql import SparkSession, functions as F
 
 from src.config import OUTPUT_DIR
 from src.indexing.index_storage import load_index
@@ -15,7 +15,10 @@ from src.reference_outputs import (
     NORMALIZED_DOCUMENT_REFERENCE,
     REFERENCE_OUTPUTS,
 )
-from src.retrieval.boolean_queries import boolean_and
+from src.retrieval.boolean_queries import (
+    boolean_phrase_and,
+    boolean_phrase_and_not,
+)
 from src.retrieval.query_vector import build_query_vector, normalize_query_vector
 from src.retrieval.ranking import rank_documents
 from src.retrieval.similarity import calculate_cosine_similarity
@@ -33,6 +36,10 @@ DEFAULT_QUERIES = ASSIGNED_QUERIES
 SCORE_TOLERANCE = 1e-5
 # Query and document-vector references were published to four decimal places.
 WEIGHT_TOLERANCE = 5e-5
+# The same two phrases are intentionally reused by the final two assigned
+# queries.  Caching their positional results avoids repeating identical Spark
+# jobs while still invoking the real phrase-search component at least once.
+_PHRASE_RESULT_CACHE = {}
 
 
 def _safe_query_filename(query, prefix):
@@ -138,16 +145,54 @@ def _compare_query_to_reference(query_result):
     checks = {
         "positional_index": query_result["postings"] == reference["postings"],
         "phrase_search": (
-            query_result["phrase_matches"] == reference["phrase_matches"]
+            query_result["phrase_results"] == reference["phrase_results"]
         ),
-        "boolean_and": (
-            query_result["boolean_and_docs"] == reference["boolean_and_docs"]
+        "boolean_phrase_operation": (
+            query_result["matching_docs"] == reference["matching_docs"]
         ),
         "query_vector": query_vector_matches,
         "similarity_and_ranking": ranking_matches,
     }
     checks["all_passed"] = all(checks.values())
     return checks
+
+
+def _parse_assigned_query(query):
+    """Split a configured query into phrase operands and vector text.
+
+    Operators join complete phrases, not isolated terms.  Thus the query
+    ``customer service AND sales growth`` means the intersection of two
+    exact-phrase result sets.  The AND NOT vector deliberately uses only the
+    included phrase, matching the course requirement.
+    """
+
+    cleaned_query = " ".join(query.lower().split())
+    and_not_parts = re.split(r"\s+and\s+not\s+", cleaned_query, flags=re.I)
+    if len(and_not_parts) == 2:
+        include_phrase, exclude_phrase = and_not_parts
+        if include_phrase and exclude_phrase:
+            return "AND NOT", (include_phrase, exclude_phrase), include_phrase
+    elif len(and_not_parts) > 2:
+        raise ValueError("Use only one AND NOT operator in a query.")
+
+    and_parts = re.split(r"\s+and\s+", cleaned_query, flags=re.I)
+    if len(and_parts) > 1:
+        if any(not phrase for phrase in and_parts):
+            raise ValueError("Each AND side must be a non-empty phrase.")
+        return "AND", tuple(and_parts), " ".join(and_parts)
+
+    if not cleaned_query:
+        raise ValueError("Query cannot be empty.")
+    return "PHRASE", (cleaned_query,), cleaned_query
+
+
+def _get_phrase_matches(spark, index, phrase):
+    """Get a positional phrase result, reusing it only for this index object."""
+
+    cache_key = (id(index), phrase)
+    if cache_key not in _PHRASE_RESULT_CACHE:
+        _PHRASE_RESULT_CACHE[cache_key] = phrase_search(spark, index, phrase)
+    return _PHRASE_RESULT_CACHE[cache_key]
 
 
 def run_query_pipeline(spark, index, normalized_documents_df, query):
@@ -162,16 +207,34 @@ def run_query_pipeline(spark, index, normalized_documents_df, query):
     if query not in REFERENCE_OUTPUTS:
         raise ValueError(f"No reference output is configured for: {query!r}")
 
-    terms = query.lower().split()
+    query_type, phrases, vector_query = _parse_assigned_query(query)
+    terms = [term for phrase in phrases for term in phrase.split()]
     if any(term not in index for term in terms):
         raise ValueError(f"Query contains a term missing from the index: {query}")
 
-    postings = {term: index[term] for term in terms}
-    phrase_matches = phrase_search(spark, index, query)
-    boolean_and_docs = boolean_and(spark, index, terms)
+    postings = {term: index[term] for term in dict.fromkeys(terms)}
+    phrase_results = {
+        phrase: _get_phrase_matches(spark, index, phrase)
+        for phrase in phrases
+    }
+
+    if query_type == "PHRASE":
+        matching_docs = sorted(phrase_results[phrases[0]], key=_document_sort_key)
+    elif query_type == "AND":
+        matching_docs = boolean_phrase_and(
+            spark, index, phrases, phrase_results=phrase_results
+        )
+    else:
+        matching_docs = boolean_phrase_and_not(
+            spark,
+            index,
+            phrases[0],
+            phrases[1],
+            phrase_results=phrase_results,
+        )
 
     normalized_query_df = normalize_query_vector(
-        build_query_vector(spark, index, query)
+        build_query_vector(spark, index, vector_query)
     )
     query_vector = [
         (
@@ -187,16 +250,22 @@ def run_query_pipeline(spark, index, normalized_documents_df, query):
         normalized_documents_df,
         normalized_query_df,
     )
+    # A phrase query shows the collection-wide score table.  Boolean results
+    # are first filtered by their phrase-set operation, then ranked.
+    ranking_source = score_df
+    if query_type != "PHRASE":
+        ranking_source = score_df.filter(F.col("doc_id").isin(matching_docs))
     ranking = [
         (int(row["rank"]), row["doc_id"], float(row["similarity_score"]))
-        for row in rank_documents(score_df).collect()
+        for row in rank_documents(ranking_source).collect()
     ]
 
     result = {
         "query": query,
+        "query_type": query_type,
         "postings": postings,
-        "phrase_matches": phrase_matches,
-        "boolean_and_docs": boolean_and_docs,
+        "phrase_results": phrase_results,
+        "matching_docs": matching_docs,
         "query_vector": query_vector,
         "ranking": ranking,
     }
@@ -217,14 +286,20 @@ def _format_postings(postings):
     return "\n".join(lines)
 
 
-def _format_phrase_matches(phrase_matches):
-    if not phrase_matches:
-        return "No exact phrase match."
+def _format_phrase_results(phrase_results):
+    """Format every phrase operand and its exact positional matches."""
 
-    return "\n".join(
-        f"{doc_id}: starts at {positions}"
-        for doc_id, positions in phrase_matches.items()
-    )
+    lines = []
+    for phrase, phrase_matches in phrase_results.items():
+        lines.append(f'"{phrase}":')
+        if phrase_matches:
+            lines.extend(
+                f"  {doc_id}: starts at {positions}"
+                for doc_id, positions in phrase_matches.items()
+            )
+        else:
+            lines.append("  No exact phrase match.")
+    return "\n".join(lines)
 
 
 def _format_query_vector(query_vector):
@@ -263,14 +338,16 @@ def format_end_to_end_result(result, document_vector_checks):
         "=" * 68,
         f'END-TO-END QUERY: "{result["query"]}"',
         "=" * 68,
+        f"Query operation: {result['query_type']}",
+        "",
         "1. Positional index postings",
         _format_postings(result["postings"]),
         "",
-        "2. Exact phrase matches",
-        _format_phrase_matches(result["phrase_matches"]),
+        "2. Exact phrase result sets",
+        _format_phrase_results(result["phrase_results"]),
         "",
-        "3. Boolean AND result",
-        ", ".join(result["boolean_and_docs"]),
+        "3. Final matching documents",
+        ", ".join(result["matching_docs"]) or "No matching documents.",
         "",
         "4. Normalized query vector",
         _format_query_vector(result["query_vector"]),
@@ -308,7 +385,7 @@ def generate_end_to_end_evidence(spark, index, queries=DEFAULT_QUERIES):
         raise ValueError("At least one query is required.")
 
     print("Building normalized document vectors...", flush=True)
-    normalized_documents_df = build_normalized_document_vectors(spark, index)
+    normalized_documents_df = build_normalized_document_vectors(spark, index).cache()
     print("Checking normalized document vectors...", flush=True)
     document_vector_checks = validate_normalized_document_vectors(
         normalized_documents_df

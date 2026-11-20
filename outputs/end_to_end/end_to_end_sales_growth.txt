@@ -1,17 +1,20 @@
 ====================================================================
 END-TO-END QUERY: "sales growth"
 ====================================================================
+Query operation: PHRASE
+
 1. Positional index postings
 sales: d3: [1]; d5: [4, 9]; d7: [4]; d8: [1, 3]
 growth: d3: [2]; d5: [5]; d7: [5]; d8: [2]
 
-2. Exact phrase matches
-d3: starts at [1]
-d5: starts at [4]
-d7: starts at [4]
-d8: starts at [1]
+2. Exact phrase result sets
+"sales growth":
+  d3: starts at [1]
+  d5: starts at [4]
+  d7: starts at [4]
+  d8: starts at [1]
 
-3. Boolean AND result
+3. Final matching documents
 d3, d5, d7, d8
 
 4. Normalized query vector
@@ -35,7 +38,7 @@ Rank    Document      Cosine similarity
 6. Reference-output comparison
 Positional Index: PASS
 Phrase Search: PASS
-Boolean And: PASS
+Boolean Phrase Operation: PASS
 Query Vector: PASS
 Similarity And Ranking: PASS
 All Passed: PASS

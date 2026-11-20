@@ -3,7 +3,7 @@ import unittest
 from pyspark.sql import SparkSession
 
 from src.indexing.index_storage import load_index
-from src.main import DEFAULT_QUERIES, build_normalized_document_vectors
+from src.main import build_normalized_document_vectors
 from src.retrieval.query_vector import build_query_vector, normalize_query_vector
 from src.retrieval.ranking import format_ranked_results, rank_documents
 from src.retrieval.similarity import calculate_cosine_similarity
@@ -11,12 +11,16 @@ from src.retrieval.similarity import calculate_cosine_similarity
 
 class TestSimilarityRanking(unittest.TestCase):
 
+    VECTOR_QUERIES = ("customer service", "sales growth")
+
     @classmethod
     def setUpClass(cls):
         cls.spark = (
             SparkSession.builder
             .appName("SimilarityRankingTests")
-            .master("local[*]")
+            .master("local[2]")
+            .config("spark.ui.enabled", "false")
+            .config("spark.sql.shuffle.partitions", "2")
             .getOrCreate()
         )
         cls.spark.sparkContext.setLogLevel("ERROR")
@@ -38,8 +42,8 @@ class TestSimilarityRanking(unittest.TestCase):
         )
         return rank_documents(scores)
 
-    def test_all_four_queries_have_full_rankings(self):
-        for query in DEFAULT_QUERIES:
+    def test_plain_phrase_queries_have_full_rankings(self):
+        for query in self.VECTOR_QUERIES:
             rows = self._ranked_results(query).collect()
             self.assertEqual(len(rows), 10)
             self.assertEqual([row["rank"] for row in rows], list(range(1, 11)))
@@ -48,8 +52,6 @@ class TestSimilarityRanking(unittest.TestCase):
         expected_top_documents = {
             "customer service": "d1",
             "sales growth": "d5",
-            "market research": "d6",
-            "product development": "d9",
         }
 
         for query, expected_doc_id in expected_top_documents.items():
