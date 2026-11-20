@@ -307,7 +307,9 @@ def generate_end_to_end_evidence(spark, index, queries=DEFAULT_QUERIES):
     if not queries:
         raise ValueError("At least one query is required.")
 
+    print("Building normalized document vectors...", flush=True)
     normalized_documents_df = build_normalized_document_vectors(spark, index)
+    print("Checking normalized document vectors...", flush=True)
     document_vector_checks = validate_normalized_document_vectors(
         normalized_documents_df
     )
@@ -317,7 +319,11 @@ def generate_end_to_end_evidence(spark, index, queries=DEFAULT_QUERIES):
     similarity_blocks = []
     results = []
 
-    for query in queries:
+    for number, query in enumerate(queries, start=1):
+        print(
+            f"Running query {number}/{len(queries)}: {query}",
+            flush=True,
+        )
         result = run_query_pipeline(
             spark, index, normalized_documents_df, query
         )
@@ -338,6 +344,7 @@ def generate_end_to_end_evidence(spark, index, queries=DEFAULT_QUERIES):
         similarity_blocks.append(formatted_similarity)
         results.append(result)
 
+    print("Writing evidence files...", flush=True)
     end_to_end_path = e2e_dir / "end_to_end_results.txt"
     similarity_path = query_dir / "similarity_rankings.txt"
     save_text("\n\n".join(e2e_blocks), end_to_end_path)
@@ -362,18 +369,22 @@ def generate_similarity_evidence(spark, index, queries=DEFAULT_QUERIES):
 
 
 def main():
+    print("Starting the information-retrieval end-to-end test...", flush=True)
     spark = (
         SparkSession.builder
         .appName("BusinessEndToEndRetrieval")
         # Two local workers are sufficient for this ten-document corpus and
         # avoid creating one Python worker per logical CPU on Windows.
         .master("local[2]")
+        .config("spark.ui.enabled", "false")
+        .config("spark.sql.shuffle.partitions", "2")
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("ERROR")
 
     try:
         index = load_index()
+        print("Index loaded. Starting retrieval checks...", flush=True)
         evidence_path, results = generate_end_to_end_evidence(spark, index)
         print("All end-to-end reference checks passed.")
         for result in results:

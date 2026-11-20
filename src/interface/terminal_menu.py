@@ -204,6 +204,8 @@ def run_terminal_interface():
         SparkSession.builder
         .appName("InformationRetrievalTerminal")
         .master("local[2]")
+        .config("spark.ui.enabled", "false")
+        .config("spark.sql.shuffle.partitions", "2")
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("ERROR")
