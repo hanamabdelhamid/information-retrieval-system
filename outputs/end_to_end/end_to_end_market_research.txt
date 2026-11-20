@@ -1,0 +1,47 @@
+====================================================================
+END-TO-END QUERY: "market research"
+====================================================================
+1. Positional index postings
+market: d4: [1]; d6: [1]; d8: [6]; d10: [8]
+research: d4: [2]; d6: [2]; d8: [7]; d10: [10]
+
+2. Exact phrase matches
+d4: starts at [1]
+d6: starts at [1]
+d8: starts at [6]
+
+3. Boolean AND result
+d4, d6, d8, d10
+
+4. Normalized query vector
+Term            TF-IDF        Normalized
+market          0.3979        0.7071
+research        0.3979        0.7071
+
+5. Cosine similarity scores and ranking
+Rank    Document      Cosine similarity
+1       d6            0.412255
+2       d10           0.364400
+3       d4            0.308963
+4       d8            0.281610
+5       d1            0.000000
+6       d2            0.000000
+7       d3            0.000000
+8       d5            0.000000
+9       d7            0.000000
+10      d9            0.000000
+
+6. Reference-output comparison
+Positional Index: PASS
+Phrase Search: PASS
+Boolean And: PASS
+Query Vector: PASS
+Similarity And Ranking: PASS
+All Passed: PASS
+
+Normalized document-vector checks
+All Documents Present: PASS
+Unit Lengths: PASS
+Reference Weights Match: PASS
+All Passed: PASS
+====================================================================

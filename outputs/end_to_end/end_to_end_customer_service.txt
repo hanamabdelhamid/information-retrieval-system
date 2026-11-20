@@ -1,0 +1,48 @@
+====================================================================
+END-TO-END QUERY: "customer service"
+====================================================================
+1. Positional index postings
+customer: d1: [1]; d2: [1, 4]; d4: [4]; d5: [1, 6]; d7: [7]; d9: [6]; d10: [1, 4]
+service: d1: [2]; d2: [2]; d5: [2, 7]; d10: [2]
+
+2. Exact phrase matches
+d1: starts at [1]
+d2: starts at [1]
+d5: starts at [1, 6]
+d10: starts at [1]
+
+3. Boolean AND result
+d1, d2, d5, d10
+
+4. Normalized query vector
+Term            TF-IDF        Normalized
+customer        0.1549        0.3627
+service         0.3979        0.9319
+
+5. Cosine similarity scores and ranking
+Rank    Document      Cosine similarity
+1       d1            1.000000
+2       d2            0.614695
+3       d5            0.415920
+4       d10           0.287456
+5       d9            0.034438
+6       d4            0.030848
+7       d7            0.030622
+8       d3            0.000000
+9       d6            0.000000
+10      d8            0.000000
+
+6. Reference-output comparison
+Positional Index: PASS
+Phrase Search: PASS
+Boolean And: PASS
+Query Vector: PASS
+Similarity And Ranking: PASS
+All Passed: PASS
+
+Normalized document-vector checks
+All Documents Present: PASS
+Unit Lengths: PASS
+Reference Weights Match: PASS
+All Passed: PASS
+====================================================================
