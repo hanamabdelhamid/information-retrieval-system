@@ -28,9 +28,20 @@ class TestTerminalQueryParser(unittest.TestCase):
         self.assertEqual(query.exclude_term, "sales")
         self.assertEqual(query.vector_query, "customer")
 
-    def test_invalid_and_not_query(self):
+    def test_phrase_and_phrase_query(self):
+        query = parse_query('"customer service" AND "sales growth"')
+        self.assertEqual(query.query_type, "AND")
+        self.assertEqual(query.operands, ("customer service", "sales growth"))
+
+    def test_phrase_and_not_phrase_query(self):
+        query = parse_query("customer service AND NOT sales growth")
+        self.assertEqual(query.query_type, "AND NOT")
+        self.assertEqual(query.operands, ("customer service",))
+        self.assertEqual(query.exclude_term, "sales growth")
+
+    def test_multiple_and_not_rejected(self):
         with self.assertRaises(ValueError):
-            parse_query("customer service AND NOT sales")
+            parse_query("a AND NOT b AND NOT c")
 
     def test_empty_query(self):
         with self.assertRaises(ValueError):

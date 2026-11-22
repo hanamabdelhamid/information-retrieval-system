@@ -8,7 +8,6 @@ from pyspark.sql import SparkSession, functions as F
 from src.indexing.index_storage import load_index
 from src.indexing.phrase_search import phrase_search
 from src.main import build_normalized_document_vectors
-from src.retrieval.boolean_queries import boolean_and, boolean_and_not
 from src.retrieval.query_vector import build_query_vector, normalize_query_vector
 from src.retrieval.ranking import rank_documents
 from src.retrieval.similarity import calculate_cosine_similarity
@@ -18,8 +17,11 @@ HELP_TEXT = """
 Supported query formats
   "customer service"       Exact phrase search
   customer service          Exact phrase search (quotes are optional)
-  customer AND service      Documents that contain both terms
-  customer AND NOT sales    Documents with customer but without sales
+  "customer service" AND "sales growth"
+                            Documents containing both phrases
+  customer service AND NOT sales growth
+                            Documents with the first phrase but not the second
+  (each side of AND / AND NOT is a phrase of one or more words)
 
 Commands
   help                      Show these examples
@@ -36,77 +38,105 @@ class ParsedQuery:
     vector_query: str
     terms: tuple[str, ...]
     exclude_term: str | None = None
+    operands: tuple[str, ...] = ()
 
 
 def _clean_text(value):
     return " ".join(value.lower().split())
 
 
-def _require_single_term(value, label):
-    cleaned = _clean_text(value)
-    if len(cleaned.split()) != 1:
-        raise ValueError(f"{label} must contain exactly one term.")
+def _is_quoted(value):
+    return (
+        len(value) >= 2
+        and value[0] in {'"', "'"}
+        and value[-1] == value[0]
+        and value[0] not in value[1:-1]
+    )
+
+
+def _clean_operand(value, label):
+    """Normalize one phrase operand (a sentence of one or more words)."""
+
+    value = value.strip()
+    if _is_quoted(value):
+        value = value[1:-1]
+    cleaned = _clean_text(value.replace('"', " ").replace("'", " "))
+    if not cleaned:
+        raise ValueError(f"{label} cannot be empty.")
     return cleaned
 
 
 def parse_query(user_input):
-    """Parse a phrase, AND, or AND NOT query entered in the terminal."""
+    """Parse a phrase, AND, or AND NOT query entered in the terminal.
+
+    Every operand is a phrase (one or more words), for example:
+        "customer service" AND "sales growth"
+        customer service AND NOT sales growth
+    """
 
     if not isinstance(user_input, str) or not user_input.strip():
         raise ValueError("Enter a query, or type help for examples.")
 
     raw_query = user_input.strip()
 
-    if (
-        len(raw_query) >= 2
-        and raw_query[0] in {'"', "'"}
-        and raw_query[-1] == raw_query[0]
-    ):
-        phrase = _clean_text(raw_query[1:-1])
-        if not phrase:
-            raise ValueError("The phrase query cannot be empty.")
+    if _is_quoted(raw_query):
+        phrase = _clean_operand(raw_query, "The phrase query")
         return ParsedQuery(
             query_type="PHRASE",
             display_query=phrase,
             vector_query=phrase,
             terms=tuple(phrase.split()),
+            operands=(phrase,),
         )
 
     and_not_parts = re.split(r"\s+AND\s+NOT\s+", raw_query, flags=re.I)
     if len(and_not_parts) == 2:
-        include_term = _require_single_term(and_not_parts[0], "The included side")
-        exclude_term = _require_single_term(and_not_parts[1], "The excluded side")
+        include = _clean_operand(and_not_parts[0], "The included side")
+        exclude = _clean_operand(and_not_parts[1], "The excluded side")
         return ParsedQuery(
             query_type="AND NOT",
-            display_query=f"{include_term} AND NOT {exclude_term}",
-            vector_query=include_term,
-            terms=(include_term,),
-            exclude_term=exclude_term,
+            display_query=f"{include} AND NOT {exclude}",
+            vector_query=include,
+            terms=(include,),
+            exclude_term=exclude,
+            operands=(include,),
         )
     if len(and_not_parts) > 2:
         raise ValueError("Use only one AND NOT operator in a query.")
 
     and_parts = re.split(r"\s+AND\s+", raw_query, flags=re.I)
     if len(and_parts) > 1:
-        terms = tuple(_require_single_term(part, "Each AND operand") for part in and_parts)
-        if len(set(terms)) != len(terms):
+        operands = tuple(
+            _clean_operand(part, "Each AND operand") for part in and_parts
+        )
+        if len(set(operands)) != len(operands):
             raise ValueError("AND operands must not be repeated.")
         return ParsedQuery(
             query_type="AND",
-            display_query=" AND ".join(terms),
-            vector_query=" ".join(terms),
-            terms=terms,
+            display_query=" AND ".join(operands),
+            vector_query=" ".join(operands),
+            terms=operands,
+            operands=operands,
         )
 
-    phrase = _clean_text(raw_query)
-    if " and " in f" {phrase} ":
-        raise ValueError("Use AND between terms, for example: customer AND service.")
-
+    phrase = _clean_operand(raw_query, "The phrase query")
     return ParsedQuery(
         query_type="PHRASE",
         display_query=phrase,
         vector_query=phrase,
         terms=tuple(phrase.split()),
+        operands=(phrase,),
+    )
+
+
+def _phrase_docs(spark, index, phrase):
+    return set(phrase_search(spark, index, phrase))
+
+
+def _sort_docs(doc_ids):
+    return sorted(
+        doc_ids,
+        key=lambda d: (int(d[1:]) if d[1:].isdigit() else float("inf"), d),
     )
 
 
@@ -120,11 +150,14 @@ def execute_query(spark, index, normalized_documents_df, user_input):
         matching_docs = list(phrase_matches)
     elif parsed.query_type == "AND":
         phrase_matches = {}
-        matching_docs = boolean_and(spark, index, list(parsed.terms))
+        phrase_matches = {}
+        doc_sets = [_phrase_docs(spark, index, p) for p in parsed.operands]
+        matching_docs = _sort_docs(set.intersection(*doc_sets))
     else:
         phrase_matches = {}
-        matching_docs = boolean_and_not(
-            spark, index, parsed.terms[0], parsed.exclude_term
+        matching_docs = _sort_docs(
+            _phrase_docs(spark, index, parsed.operands[0])
+            - _phrase_docs(spark, index, parsed.exclude_term)
         )
 
     normalized_query_df = normalize_query_vector(
