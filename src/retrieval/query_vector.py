@@ -1,3 +1,6 @@
+import sys
+import math
+from collections import Counter
 from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
@@ -97,31 +100,34 @@ def vector_to_dict(vector_df, column="normalized_tfidf"):
     }
 
 
-def format_query_vector(query, normalized_df):
-    """Format the query vector table for the terminal / text file."""
+def format_query_vector(query, normalized_df, title=None):
+    """Query vector table in the same layout as the project reference."""
 
-    rows = normalized_df.orderBy("term").collect()
-    length = query_vector_length(normalized_df)
+    tokens = tokenize_query(query)
+    counts = Counter(tokens)
+    order = {t: i for i, t in enumerate(dict.fromkeys(tokens))}
+
+    rows = sorted(
+        normalized_df.collect(),
+        key=lambda r: order.get(r["term"], len(order)),
+    )
+    length = math.sqrt(sum(float(r["tfidf"]) ** 2 for r in rows))
 
     lines = [
-        "=" * 60,
-        f'Query: "{query}"',
-        "=" * 60,
-        f"{'Term':<16}{'TF-IDF':<14}{'Normalized'}",
+        title or f'Query vector for: "{query}"',
+        f"Query vector length = {length:.6f}",
+        "",
+        f"{'Query term':<16}{'Weighted TF':<16}{'Query TF-IDF':<16}{'Normalized query weight'}",
     ]
 
-    for row in rows:
+    for r in rows:
+        wtf = 1 + math.log10(counts[r["term"]])
         lines.append(
-            f"{row['term']:<16}{row['tfidf']:<14.4f}"
-            f"{row['normalized_tfidf']:.4f}"
+            f"{r['term']:<16}{wtf:<16.4f}{float(r['tfidf']):<16.4f}"
+            f"{float(r['normalized_tfidf']):.4f}"
         )
 
-    lines.append("-" * 60)
-    lines.append(f"Query vector length: {length:.4f}")
-    lines.append("=" * 60)
-
     return "\n".join(lines)
-
 
 if __name__ == "__main__":
 
@@ -135,7 +141,7 @@ if __name__ == "__main__":
 
     try:
         idx = load_index()
-        q = "customer service"
+        q = q = " ".join(sys.argv[1:]) or "customer service"
         vec = normalize_query_vector(build_query_vector(spark, idx, q))
         print(format_query_vector(q, vec))
     finally:

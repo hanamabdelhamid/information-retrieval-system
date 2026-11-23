@@ -8,7 +8,11 @@ from pyspark.sql import SparkSession, functions as F
 from src.indexing.index_storage import load_index
 from src.indexing.phrase_search import phrase_search
 from src.main import build_normalized_document_vectors
-from src.retrieval.query_vector import build_query_vector, normalize_query_vector
+from src.retrieval.query_vector import (
+    build_query_vector,
+    format_query_vector,
+    normalize_query_vector,
+)
 from src.retrieval.ranking import rank_documents
 from src.retrieval.similarity import calculate_cosine_similarity
 
@@ -16,6 +20,7 @@ from src.retrieval.similarity import calculate_cosine_similarity
 HELP_TEXT = """
 Supported query formats
   "customer service"       Exact phrase search
+  detail "customer service"       Detail Exact phrase search
   customer service          Exact phrase search (quotes are optional)
   "customer service" AND "sales growth"
                             Documents containing both phrases
@@ -229,6 +234,53 @@ def format_query_result(result):
 
     return "\n".join(lines)
 
+def format_detailed_phrase_result(spark, index, result):
+    """Full phrase-query block in the project reference layout."""
+
+    parsed = result["parsed_query"]
+
+    if parsed.query_type != "PHRASE":
+        raise ValueError(
+            'The detail view is only for phrase queries, '
+            'for example: detail "customer service"'
+        )
+
+    if not result["matching_docs"]:
+        return "No matching documents found."
+
+    phrase = parsed.display_query
+    n_words = len(phrase.split())
+
+    lines = [
+        f'Phrase query: "{phrase}"',
+        "",
+        f"{'Matched document':<20}{'Starting positions':<24}{'Phrase token ranges'}",
+    ]
+    for doc_id, starts in result["phrase_matches"].items():
+        positions = ", ".join(str(s) for s in starts)
+        ranges = ", ".join(f"{s}-{s + n_words - 1}" for s in starts)
+        lines.append(f"{doc_id:<20}{positions:<24}{ranges}")
+
+    vector_df = normalize_query_vector(
+        build_query_vector(spark, index, parsed.vector_query)
+    )
+    lines += [
+        "",
+        format_query_vector(
+            phrase, vector_df, title=f'Similarity for phrase query: "{phrase}"'
+        ),
+        "",
+        f"{'Matched document':<20}{'Similarity'}",
+    ]
+    for _, doc_id, score in result["ranking"]:
+        lines.append(f"{doc_id:<20}{score:.4f}")
+
+    lines += [
+        "",
+        "Ranking (highest similarity first): "
+        + " > ".join(doc_id for _, doc_id, _ in result["ranking"]),
+    ]
+    return "\n".join(lines)
 
 def run_terminal_interface():
     """Start the interactive retrieval session."""
@@ -265,11 +317,17 @@ def run_terminal_interface():
                 print(HELP_TEXT)
                 continue
 
+            detail = command.startswith("detail ")
+            query_text = user_input[len("detail "):].strip() if detail else user_input
+
             try:
                 result = execute_query(
-                    spark, index, normalized_documents_df, user_input
+                    spark, index, normalized_documents_df, query_text
                 )
-                print(format_query_result(result))
+                if detail:
+                    print(format_detailed_phrase_result(spark, index, result))
+                else:
+                    print(format_query_result(result))
             except ValueError as error:
                 print(f"Input error: {error}")
             except Exception as error:  # Keep one malformed query from ending the session.
