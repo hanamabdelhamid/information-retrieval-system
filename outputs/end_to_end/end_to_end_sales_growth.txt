@@ -1,0 +1,48 @@
+====================================================================
+END-TO-END QUERY: "sales growth"
+====================================================================
+1. Positional index postings
+sales: d3: [1]; d5: [4, 9]; d7: [4]; d8: [1, 3]
+growth: d3: [2]; d5: [5]; d7: [5]; d8: [2]
+
+2. Exact phrase matches
+d3: starts at [1]
+d5: starts at [4]
+d7: starts at [4]
+d8: starts at [1]
+
+3. Boolean AND result
+d3, d5, d7, d8
+
+4. Normalized query vector
+Term            TF-IDF        Normalized
+growth          0.3979        0.7071
+sales           0.3979        0.7071
+
+5. Cosine similarity scores and ranking
+Rank    Document      Cosine similarity
+1       d5            0.484723
+2       d3            0.439541
+3       d8            0.323997
+4       d7            0.306696
+5       d1            0.000000
+6       d2            0.000000
+7       d4            0.000000
+8       d6            0.000000
+9       d9            0.000000
+10      d10           0.000000
+
+6. Reference-output comparison
+Positional Index: PASS
+Phrase Search: PASS
+Boolean And: PASS
+Query Vector: PASS
+Similarity And Ranking: PASS
+All Passed: PASS
+
+Normalized document-vector checks
+All Documents Present: PASS
+Unit Lengths: PASS
+Reference Weights Match: PASS
+All Passed: PASS
+====================================================================
