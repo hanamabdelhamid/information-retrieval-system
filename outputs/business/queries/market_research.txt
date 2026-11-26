@@ -1,0 +1,17 @@
+Phrase query: "market research"
+Matched document    Starting positions    Phrase token ranges
+d4                  1                     1-2
+d6                  1                     1-2
+d8                  6                     6-7
+
+Similarity for phrase query: "market research"
+Query vector length = 0.562772
+Query term      Weighted TF   Query TF-IDF  Normalized query weight
+market          1.0000        0.3979        0.7071
+research        1.0000        0.3979        0.7071
+
+Matched document    Similarity
+d6                  0.4123
+d4                  0.3090
+d8                  0.2816
+Ranking (highest similarity first): d6 > d4 > d8

@@ -1,130 +1,32 @@
-from pyspark.sql import functions as F
-from pyspark.sql.types import (
-    StructType,
-    StructField,
-    StringType
-)
+"""Vector lengths and L2 normalization."""
 
-from src.config import NUM_DOCS
-
-from src.weighting.term_frequency import (
-    create_term_document_matrix,
-    format_matrix_for_display,
-)
+import math
 
 
-def calculate_document_vector_lengths(tfidf_df):
+def vector_length(weights):
+    """Euclidean length sqrt(sum(w^2)) of an iterable of weights."""
 
-    if not {"doc_id", "tfidf"}.issubset(tfidf_df.columns):
-        raise ValueError(
-            "TF-IDF DataFrame must contain doc_id and tfidf."
-        )
-
-    lengths_df = (
-        tfidf_df
-        .groupBy("doc_id")
-        .agg(
-            F.sqrt(
-                F.sum(
-                    F.pow(F.col("tfidf"), 2)
-                )
-            ).alias("document_length")
-        )
-    )
-
-    schema = StructType([
-        StructField("doc_id", StringType(), nullable=False)
-    ])
-
-    all_documents = tfidf_df.sparkSession.createDataFrame(
-        [(f"d{i}",) for i in range(1, NUM_DOCS + 1)],
-        schema
-    )
-
-    result = (
-        all_documents
-        .join(lengths_df, on="doc_id", how="left")
-        .fillna({"document_length": 0.0})
-        .orderBy(
-            F.regexp_extract(
-                "doc_id", r"(\d+)$", 1
-            ).cast("int")
-        )
-    )
-
-    return result
+    return math.sqrt(sum(w * w for w in weights))
 
 
-def normalize_tfidf(tfidf_df, document_lengths_df):
+def calculate_document_vector_lengths(tfidf, doc_ids):
+    """Length of every document vector (0.0 for a document with no terms)."""
 
-    if not {"term", "doc_id", "tfidf"}.issubset(tfidf_df.columns):
-        raise ValueError(
-            "TF-IDF DataFrame must contain term, doc_id and tfidf."
-        )
+    squares = dict.fromkeys(doc_ids, 0.0)
+    for docs in tfidf.values():
+        for doc_id, weight in docs.items():
+            squares[doc_id] += weight * weight
 
-    if not {"doc_id", "document_length"}.issubset(
-        document_lengths_df.columns
-    ):
-        raise ValueError(
-            "Document lengths DataFrame must contain "
-            "doc_id and document_length."
-        )
-
-    normalized_df = (
-        tfidf_df
-        .join(
-            document_lengths_df.select(
-                "doc_id",
-                "document_length"
-            ),
-            on="doc_id",
-            how="left"
-        )
-        .withColumn(
-            "normalized_tfidf",
-            F.when(
-                F.col("document_length") > 0,
-                F.col("tfidf") / F.col("document_length")
-            ).otherwise(F.lit(0.0))
-        )
-        .select(
-            "term",
-            "doc_id",
-            "normalized_tfidf"
-        )
-        .orderBy("term", "doc_id")
-    )
-
-    return normalized_df
+    return {doc_id: math.sqrt(total) for doc_id, total in squares.items()}
 
 
-def create_normalized_tfidf_matrix(normalized_df):
+def normalize_tfidf(tfidf, doc_lengths):
+    """Divide every TF-IDF weight by its document's vector length."""
 
-    return create_term_document_matrix(
-        normalized_df,
-        "normalized_tfidf"
-    )
-
-
-def format_normalized_tfidf_matrix(matrix_df):
-
-    return format_matrix_for_display(matrix_df)
-
-
-def format_document_lengths(document_lengths_df):
-
-    return (
-        document_lengths_df
-        .select(
-            "doc_id",
-            F.format_string(
-                "%.4f",
-                F.col("document_length")
-            ).alias("document_length")
-        )
-        .orderBy(
-            F.regexp_extract(
-                "doc_id", r"(\d+)$", 1
-            ).cast("int")
-        )
-    )
+    return {
+        term: {
+            doc_id: weight / doc_lengths[doc_id] if doc_lengths[doc_id] else 0.0
+            for doc_id, weight in docs.items()
+        }
+        for term, docs in tfidf.items()
+    }

@@ -1,48 +1,18 @@
-from pyspark.sql import functions as F
+"""Document frequency and inverse document frequency."""
 
-from src.config import NUM_DOCS
-
-def calculate_df(tf_df):
-    df_df = (
-        tf_df
-        .groupBy("term")
-        .agg(F.countDistinct("doc_id").alias("df"))
-        .orderBy("term")
-    )
-
-    return df_df
+import math
 
 
-def calculate_idf(df_df,num_docs = NUM_DOCS):
+def calculate_df(tf):
+    """DF = number of documents that contain the term."""
+
+    return {term: len(docs) for term, docs in tf.items()}
+
+
+def calculate_idf(df, num_docs):
+    """IDF = log10(N / DF)."""
+
     if num_docs <= 0:
-        raise ValueError("The number of documents must be positive")
+        raise ValueError("The number of documents must be positive.")
 
-    idf_df = (
-        df_df
-        .withColumn(
-            "idf",
-            F.log10(
-                F.lit(float(num_docs)) / F.col("df")
-            )
-        )
-        .orderBy("term")
-    )
-
-    return idf_df
-
-
-def format_df_idf_for_display(idf_df, num_docs):
-    return (
-        idf_df
-        .select(
-            "term",
-            "df",
-            F.format_string(
-                "%.4f",
-                F.col("idf")
-            ).alias(
-                f"IDF = log10({num_docs}/DF)"
-            )
-        )
-        .orderBy("term")
-    )
+    return {term: math.log10(num_docs / count) for term, count in df.items()}

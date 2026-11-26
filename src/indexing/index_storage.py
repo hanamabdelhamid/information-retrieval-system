@@ -3,9 +3,13 @@ from pathlib import Path
 
 from src.config import OUTPUT_DIR
 
-#from src.indexing.positional_index import build_positional_index
-
 INDEX_FILE = OUTPUT_DIR / "index" / "positional_index.json"
+
+
+def index_path_for(output_dir):
+    """Where the positional index of one dataset is stored."""
+
+    return Path(output_dir) / "index" / "positional_index.json"
 
 ''' Creates the necessary folders if they don't already exist.
     converts the Python dictionary into a JSON-formatted string.
@@ -96,41 +100,3 @@ def load_index(path=INDEX_FILE):
     print(f"Index loaded successfully: {path}")
 
     return index
-
-
-def format_index(index):
-    """
-    Format the positional index for terminal display.
-    """
-
-    lines = []
-
-    for term in sorted(index):
-
-        postings = "; ".join(
-            f"{doc}: {', '.join(str(p) for p in positions)}"
-            for doc, positions in sorted(
-                index[term].items(),
-                key=lambda item: (
-                    int(item[0][1:])
-                    if item[0][1:].isdigit()
-                    else float("inf"),
-                    item[0]
-                )
-            )
-        )
-
-        lines.append(f"{term:<14}{postings}")
-
-    return "\n".join(lines)
-
-
-if __name__ == "__main__":
-    from src.indexing.positional_index import build_positional_index
-
-    index = build_positional_index()
-    save_index(index)
-
-    print(f"Positional Index ({len(index)} terms)\n")
-    print(format_index(index))
-    print(f"\nSaved to {INDEX_FILE}")

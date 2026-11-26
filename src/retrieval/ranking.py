@@ -1,55 +1,15 @@
-"""Ranking and display helpers for document-retrieval results."""
+"""Ranking by similarity."""
 
-from pyspark.sql import functions as F
-from pyspark.sql.window import Window
-
-
-def rank_documents(similarity_df):
-    """Rank documents by descending cosine score, then numeric document ID."""
-
-    required_columns = {"doc_id", "similarity_score"}
-    if not required_columns.issubset(similarity_df.columns):
-        raise ValueError(
-            "Similarity DataFrame must contain doc_id and similarity_score."
-        )
-
-    numeric_doc_id = F.regexp_extract("doc_id", r"(\d+)$", 1).cast("int")
-    ranking_window = Window.orderBy(
-        F.col("similarity_score").desc(),
-        numeric_doc_id.asc(),
-        F.col("doc_id").asc(),
-    )
-
-    return (
-        similarity_df
-        .withColumn("rank", F.row_number().over(ranking_window))
-        .select("rank", "doc_id", "similarity_score")
-        .orderBy("rank")
-    )
+from src.corpus import natural_key
 
 
-def format_ranked_results(query, ranked_df):
-    """Format one query's full score table for terminal output and evidence."""
+def rank_documents(scores, doc_ids=None):
+    """Return ``[(rank, doc_id, score)]``, best first.
 
-    if not isinstance(query, str) or not query.strip():
-        raise ValueError("Query cannot be empty.")
+    Only ``doc_ids`` are ranked (default: all scored documents).  Equal scores
+    are ordered by document number so results are reproducible.
+    """
 
-    rows = ranked_df.orderBy("rank").collect()
-    lines = [
-        "=" * 60,
-        f'Query: "{query}"',
-        "=" * 60,
-        f"{'Rank':<8}{'Document':<14}{'Cosine similarity'}",
-    ]
-
-    for row in rows:
-        lines.append(
-            f"{row['rank']:<8}{row['doc_id']:<14}"
-            f"{row['similarity_score']:.6f}"
-        )
-
-    lines.append("-" * 60)
-    lines.append(f"Documents scored: {len(rows)}")
-    lines.append("=" * 60)
-
-    return "\n".join(lines)
+    chosen = scores if doc_ids is None else doc_ids
+    ordered = sorted(chosen, key=lambda d: (-scores[d], natural_key(d)))
+    return [(rank, doc_id, scores[doc_id]) for rank, doc_id in enumerate(ordered, 1)]
