@@ -76,12 +76,12 @@ def load_queries(data_dir, cli_queries, queries_file):
         raise SystemExit(f"{path} must contain a JSON list of query strings.")
     return queries
 
-def run(data_dir, queries, use_cached_index=False, output_dir=None, builder=None):
+def run(data_dir, queries, output_dir=None, builder=None):
     data_dir = Path(data_dir)
     output_dir = Path(output_dir) if output_dir else output_dir_for(data_dir)
     documents = discover_documents(data_dir)
 
-    index = get_index(data_dir, output_dir, use_cached_index, builder)
+    index = get_index(data_dir, output_dir, builder)
     print(format_index(index))
 
     engine = SearchEngine(index, doc_ids=list(documents))
@@ -105,7 +105,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     queries = load_queries(args.data, args.query, args.queries_file)
-    run(args.data, queries, args.use_cached_index)
+    run(args.data, queries)
 
 if __name__ == "__main__":
     main()
