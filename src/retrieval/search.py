@@ -1,5 +1,3 @@
-"""The search engine: one object that answers phrase / AND / AND NOT queries."""
-
 from dataclasses import dataclass
 
 from src.retrieval.boolean_queries import boolean_and, boolean_and_not
@@ -14,12 +12,12 @@ from src.weighting.collection import analyze_collection
 @dataclass(frozen=True)
 class QueryResult:
     parsed: ParsedQuery
-    phrase_matches: dict      # {phrase: {doc_id: [start positions]}}
-    matching_docs: list       # documents that satisfy the query
-    query_rows: list          # [(term, raw tf, weighted tf, tf-idf)]
+    phrase_matches: dict
+    matching_docs: list
+    query_rows: list
     query_length: float
-    query_weights: dict       # {term: normalized weight}
-    ranking: list             # [(rank, doc_id, score)] for matching docs only
+    query_weights: dict
+    ranking: list
 
 
 class SearchEngine:

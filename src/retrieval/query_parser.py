@@ -1,22 +1,12 @@
-"""Turn the text a user types into a structured query.
-
-Supported forms (every operand is a phrase of one or more words):
-    "customer service"                    exact phrase
-    customer service                      exact phrase (quotes are optional)
-    "customer service" AND "sales growth" both phrases
-    customer service AND NOT sales growth first phrase, not the second
-"""
-
 import re
 from dataclasses import dataclass
 
 PHRASE, AND, AND_NOT = "PHRASE", "AND", "AND NOT"
 
-
 @dataclass(frozen=True)
 class ParsedQuery:
     query_type: str
-    operands: tuple          # phrases, lowercase; for AND NOT: (include, exclude)
+    operands: tuple
 
     @property
     def display(self):
@@ -25,16 +15,9 @@ class ParsedQuery:
 
     @property
     def vector_text(self):
-        """Text whose terms form the query vector.
-
-        AND uses the words of every phrase; AND NOT only scores on the phrase
-        that is wanted, because the excluded phrase must not be in the result.
-        """
-
         return " ".join(
             self.operands[:1] if self.query_type == AND_NOT else self.operands
         )
-
 
 def _is_quoted(value):
     return (
@@ -44,7 +27,6 @@ def _is_quoted(value):
         and value[0] not in value[1:-1]
     )
 
-
 def _clean_operand(value, label):
     value = value.strip()
     if _is_quoted(value):
@@ -53,7 +35,6 @@ def _clean_operand(value, label):
     if not cleaned:
         raise ValueError(f"{label} cannot be empty.")
     return cleaned
-
 
 def parse_query(text):
     if not isinstance(text, str) or not text.strip():

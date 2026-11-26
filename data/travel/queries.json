@@ -1,0 +1,8 @@
+[
+  "river",
+  "museum tours",
+  "temple visits",
+  "street food",
+  "museum tours AND temple visits",
+  "temple visits AND NOT museum tours"
+]

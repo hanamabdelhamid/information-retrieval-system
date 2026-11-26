@@ -1,65 +1,18 @@
-"""Readable text / CSV output for every stage of the project."""
-
 import csv
 from pathlib import Path
 
 from src.corpus import sort_doc_ids
 from src.retrieval.query_parser import AND, AND_NOT
 
-RULE = "=" * 72
-
-
 def save_text(text, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n", encoding="utf-8")
 
-
-def section(title):
-    return f"{RULE}\n{title}\n{RULE}"
-
-
-# --------------------------------------------------------------- matrices
-def _cell(value, integer):
-    if value == 0:
-        return "0"
-    return str(int(value)) if integer else f"{value:.4f}"
-
-
-def format_matrix(matrix, terms, doc_ids, integer=False):
-    """Term x document table. Missing entries are shown as 0."""
-
-    width = max(len(t) for t in terms + ["Term"]) + 2
-    lines = ["Term".ljust(width) + "".join(d.rjust(9) for d in doc_ids)]
-    for term in terms:
-        row = matrix.get(term, {})
-        lines.append(
-            term.ljust(width)
-            + "".join(_cell(row.get(d, 0), integer).rjust(9) for d in doc_ids)
-        )
-    return "\n".join(lines)
-
-
-def format_df_idf(stats):
-    width = max(len(t) for t in stats.terms + ["Term"]) + 2
-    header = f"IDF = log10({stats.num_docs} / DF)"
-    lines = [f"{'Term'.ljust(width)}{'DF'.rjust(5)}  {header}"]
-    lines += [
-        f"{t.ljust(width)}{stats.df[t]:>5}  {stats.idf[t]:>{len(header)}.4f}"
-        for t in stats.terms
-    ]
-    return "\n".join(lines)
-
-
-def format_doc_lengths(stats):
-    lines = [f"{'Document':<10}Vector length"]
-    lines += [f"{d:<10}{stats.doc_lengths[d]:.4f}" for d in stats.doc_ids]
-    return "\n".join(lines)
-
+def format_number(value):
+    return "0" if value == 0 else f"{value:.4f}"
 
 def format_index(index):
-    """Term -> documents and 1-based positions (Part A output)."""
-
     width = max(len(t) for t in index) + 2
     lines = []
     for term in sorted(index):
@@ -70,19 +23,35 @@ def format_index(index):
         lines.append(f"{term.ljust(width)}{postings}")
     return "\n".join(lines)
 
-
-def write_matrix_csv(path, matrix, terms, doc_ids):
+def _write_csv(path, header, rows):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["term", *doc_ids])
-        for term in terms:
-            row = matrix.get(term, {})
-            writer.writerow([term, *(f"{row.get(d, 0):.6f}" for d in doc_ids)])
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
 
+def write_matrix_csv(path, matrix, terms, doc_ids):
+    rows = (
+        [term, *(format_number(matrix.get(term, {}).get(d, 0)) for d in doc_ids)]
+        for term in terms
+    )
+    _write_csv(path, ["term", *doc_ids], rows)
 
-# ---------------------------------------------------------------- queries
+def write_df_idf_csv(path, stats):
+    rows = (
+        [term, stats.df[term], format_number(stats.idf[term])]
+        for term in stats.terms
+    )
+    _write_csv(path, ["term", "df", "idf"], rows)
+
+def write_doc_lengths_csv(path, stats):
+    rows = (
+        [doc_id, format_number(stats.doc_lengths[doc_id])]
+        for doc_id in stats.doc_ids
+    )
+    _write_csv(path, ["doc_id", "vector_length"], rows)
+
 def _phrase_table(phrase, matches):
     n_words = len(phrase.split())
     lines = [
@@ -98,10 +67,7 @@ def _phrase_table(phrase, matches):
         lines.append("(no matching documents)")
     return "\n".join(lines)
 
-
 def format_query_result(result):
-    """One query in the layout of the project's reference document."""
-
     parsed = result.parsed
     blocks = [_phrase_table(p, m) for p, m in result.phrase_matches.items()]
 

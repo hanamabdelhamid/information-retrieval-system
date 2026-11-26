@@ -1,33 +1,34 @@
 import json
 from pathlib import Path
 
-from src.config import OUTPUT_DIR
-
-INDEX_FILE = OUTPUT_DIR / "index" / "positional_index.json"
-
-
 def index_path_for(output_dir):
-    """Where the positional index of one dataset is stored."""
-
     return Path(output_dir) / "index" / "positional_index.json"
 
-''' Creates the necessary folders if they don't already exist.
-    converts the Python dictionary into a JSON-formatted string.
-    indent=2 makes the JSON easier to read by adding indentation.
-'''
+def _fingerprint_path(index_path):
+    return Path(index_path).with_name("dataset_fingerprint.json")
 
-def save_index(index, path=INDEX_FILE):
-    """
-    Save the positional index to a JSON file.
-    """
+def save_fingerprint(index_path, fingerprint):
+    _fingerprint_path(index_path).write_text(
+        json.dumps({"fingerprint": fingerprint}), encoding="utf-8"
+    )
 
+def read_fingerprint(index_path):
+    path = _fingerprint_path(index_path)
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("fingerprint")
+    except (ValueError, AttributeError):
+        return None
+
+
+def save_index(index, path):
     path = Path(path)
     path.parent.mkdir(
-        parents=True, 
+        parents=True,
         exist_ok=True
     )
 
-    ## Write to a temporary file first
     temporary_path = path.with_name(path.name + ".tmp")
 
     with temporary_path.open("w", encoding="utf-8") as file:
@@ -38,16 +39,10 @@ def save_index(index, path=INDEX_FILE):
             ensure_ascii=False
         )
 
-    ## Replace the original file after successful writing
     temporary_path.replace(path)
 
-    print(f"Index saved successfully: {path}")
 
-def load_index(path=INDEX_FILE):
-    """
-    Load and validate the positional index from JSON.
-    """
-
+def load_index(path):
     path = Path(path)
 
     if not path.exists():
@@ -59,12 +54,12 @@ def load_index(path=INDEX_FILE):
         index = json.load(file)
 
     if not isinstance(index, dict):
-        raise ValueError("Invalid positional index structure.")  # noqa: TRY004
+        raise ValueError("Invalid positional index structure.")
 
     for term, documents in index.items():
 
         if not isinstance(term, str) or not isinstance(documents, dict):
-            raise ValueError(  # noqa: TRY004
+            raise ValueError(
                 f"Invalid structure for term: {term}"
             )
 
@@ -97,6 +92,5 @@ def load_index(path=INDEX_FILE):
                     f"in document '{doc_id}'."
                 )
 
-    print(f"Index loaded successfully: {path}")
 
     return index

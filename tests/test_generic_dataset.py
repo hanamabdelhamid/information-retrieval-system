@@ -42,7 +42,7 @@ class TestDiscovery(unittest.TestCase):
 
 class TestNewDomainDataset(unittest.TestCase):
     def setUp(self):
-        self.engine = SearchEngine(build_index(TRAVEL))     # 4 docs, not 10
+        self.engine = SearchEngine(build_index(TRAVEL))
 
     def test_n_comes_from_the_collection(self):
         stats = self.engine.stats

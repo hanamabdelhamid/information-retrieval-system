@@ -1,15 +1,6 @@
-"""Exact, contiguous phrase search using the positional index."""
-
 from src.corpus import sort_doc_ids, tokenize
 
-
 def phrase_search(index, phrase):
-    """Return ``{doc_id: [start positions]}`` for an exact phrase.
-
-    A phrase matches at position p when its first word is at p, its second
-    word at p + 1, and so on -- that is what the stored positions are for.
-    """
-
     terms = tokenize(phrase)
     if not terms:
         raise ValueError("Phrase query cannot be empty.")

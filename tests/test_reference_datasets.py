@@ -56,7 +56,6 @@ class TestAgainstPdfReference(unittest.TestCase):
                     self.assertEqual(ranked, sorted(ranked, reverse=True))
 
     def test_assigned_ranking_orders(self):
-        # Orders printed in the PDF (they differ from document-number order).
         expected = {
             ("technology", "machine learning"): ["d1", "d5", "d10", "d2", "d7"],
             ("technology", "machine learning AND NOT data science"): ["d1", "d10", "d2", "d7"],

@@ -1,5 +1,3 @@
-"""All collection-level statistics, computed once from the positional index."""
-
 from dataclasses import dataclass
 
 from src.corpus import sort_doc_ids
@@ -11,20 +9,17 @@ from src.weighting.normalization import (
 from src.weighting.term_frequency import calculate_tf, calculate_weighted_tf
 from src.weighting.tfidf import calculate_tfidf
 
-
 @dataclass(frozen=True)
 class CollectionStats:
-    """Everything Part B needs, each field in the order the project asks."""
-
-    doc_ids: list          # natural order: d1, d2, ..., d10
-    num_docs: int          # N
-    tf: dict               # {term: {doc: raw tf}}
-    weighted_tf: dict      # {term: {doc: 1 + log10(tf)}}
-    df: dict               # {term: document frequency}
-    idf: dict              # {term: log10(N / DF)}
-    tfidf: dict            # {term: {doc: weighted tf * idf}}
-    doc_lengths: dict      # {doc: vector length}
-    normalized: dict       # {term: {doc: tfidf / length}}
+    doc_ids: list
+    num_docs: int
+    tf: dict
+    weighted_tf: dict
+    df: dict
+    idf: dict
+    tfidf: dict
+    doc_lengths: dict
+    normalized: dict
 
     @property
     def terms(self):
@@ -32,13 +27,6 @@ class CollectionStats:
 
 
 def analyze_collection(index, doc_ids=None):
-    """Build every statistic from a positional index.
-
-    ``doc_ids`` lists all documents of the collection.  Pass it when some
-    documents may be empty (they still count towards N).  When omitted, the
-    documents found in the index are used.
-    """
-
     if not index:
         raise ValueError("The positional index is empty.")
 
