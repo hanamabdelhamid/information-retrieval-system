@@ -1,4 +1,7 @@
 """
+    python -m pip install --upgrade pip
+    python -m venv .venv
+    source .venv/bin/activate
     python -m src.main --data data/business
     python -m src.main --data data/travel
     python -m src.main --data data/other --query "some phrase"
@@ -10,14 +13,12 @@ import re
 from pathlib import Path
 
 from src.config import DATA_DIR, output_dir_for
-from src.corpus import dataset_fingerprint, discover_documents
 from src.indexing.index_storage import (
     index_path_for,
     load_index,
-    read_fingerprint,
-    save_fingerprint,
     save_index,
 )
+from src.corpus import discover_documents
 from src.retrieval.search import SearchEngine
 from src.utils.output_formatter import (
     format_index,
@@ -35,9 +36,8 @@ def slugify(text):
 
 def get_index(data_dir, output_dir, use_cached=False, builder=None):
     path = index_path_for(output_dir)
-    fingerprint = dataset_fingerprint(data_dir)
 
-    if use_cached and path.exists() and read_fingerprint(path) == fingerprint:
+    if use_cached and path.exists():
         return load_index(path)
 
     if builder is None:
@@ -45,7 +45,6 @@ def get_index(data_dir, output_dir, use_cached=False, builder=None):
 
     index = builder(data_dir)
     save_index(index, path)
-    save_fingerprint(path, fingerprint)
     return index
 
 def write_csv_tables(stats, output_dir):

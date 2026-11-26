@@ -1,5 +1,3 @@
-"""Query vector: same weighting as documents, using the collection's IDF."""
-
 from collections import Counter
 
 from src.corpus import tokenize

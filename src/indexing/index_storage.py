@@ -4,24 +4,6 @@ from pathlib import Path
 def index_path_for(output_dir):
     return Path(output_dir) / "index" / "positional_index.json"
 
-def _fingerprint_path(index_path):
-    return Path(index_path).with_name("dataset_fingerprint.json")
-
-def save_fingerprint(index_path, fingerprint):
-    _fingerprint_path(index_path).write_text(
-        json.dumps({"fingerprint": fingerprint}), encoding="utf-8"
-    )
-
-def read_fingerprint(index_path):
-    path = _fingerprint_path(index_path)
-    if not path.exists():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8")).get("fingerprint")
-    except (ValueError, AttributeError):
-        return None
-
-
 def save_index(index, path):
     path = Path(path)
     path.parent.mkdir(

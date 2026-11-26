@@ -1,4 +1,3 @@
-import hashlib
 import re
 from pathlib import Path
 
@@ -25,19 +24,3 @@ def discover_documents(data_dir):
 
     return {doc_id: paths[doc_id] for doc_id in sort_doc_ids(paths)}
 
-def dataset_fingerprint(data_dir):
-    digest = hashlib.sha256()
-    for doc_id, path in discover_documents(data_dir).items():
-        digest.update(doc_id.encode("utf-8") + b"\0")
-        digest.update(path.read_bytes() + b"\0")
-    return digest.hexdigest()
-
-def list_datasets(data_root):
-    data_root = Path(data_root)
-    if not data_root.is_dir():
-        return []
-    return sorted(
-        (folder.name for folder in data_root.iterdir()
-         if folder.is_dir() and any(folder.glob("*.txt"))),
-        key=natural_key,
-    )
