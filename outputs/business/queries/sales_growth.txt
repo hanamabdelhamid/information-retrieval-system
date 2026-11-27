@@ -1,0 +1,19 @@
+Phrase query: "sales growth"
+Matched document    Starting positions    Phrase token ranges
+d3                  1                     1-2
+d5                  4                     4-5
+d7                  4                     4-5
+d8                  1                     1-2
+
+Similarity for phrase query: "sales growth"
+Query vector length = 0.562772
+Query term      Weighted TF   Query TF-IDF  Normalized query weight
+sales           1.0000        0.3979        0.7071
+growth          1.0000        0.3979        0.7071
+
+Matched document    Similarity
+d5                  0.4847
+d3                  0.4395
+d8                  0.3240
+d7                  0.3067
+Ranking (highest similarity first): d5 > d3 > d8 > d7
