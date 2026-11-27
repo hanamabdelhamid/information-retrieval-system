@@ -34,17 +34,12 @@ QUERIES_FILE = "queries.json"
 def slugify(text):
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "query"
 
-def get_index(data_dir, output_dir, use_cached=False, builder=None):
-    path = index_path_for(output_dir)
-
-    if use_cached and path.exists():
-        return load_index(path)
-
+def get_index(data_dir, output_dir, builder=None):
     if builder is None:
         from src.indexing.positional_index import build_positional_index as builder
 
     index = builder(data_dir)
-    save_index(index, path)
+    save_index(index, index_path_for(output_dir))
     return index
 
 def write_csv_tables(stats, output_dir):
@@ -100,8 +95,6 @@ def main(argv=None):
     parser.add_argument("--data", default=DATA_DIR, help="folder with the .txt documents")
     parser.add_argument("--query", action="append", help="phrase / AND / AND NOT query (repeatable)")
     parser.add_argument("--queries-file", help=f"JSON list of queries (default: <data>/{QUERIES_FILE})")
-    parser.add_argument("--use-cached-index", action="store_true",
-                        help="skip Spark if a saved index matches the documents (faster)")
     args = parser.parse_args(argv)
 
     queries = load_queries(args.data, args.query, args.queries_file)
