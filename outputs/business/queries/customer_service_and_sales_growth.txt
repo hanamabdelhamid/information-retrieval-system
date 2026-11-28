@@ -1,0 +1,28 @@
+Phrase query: "customer service"
+Matched document    Starting positions    Phrase token ranges
+d1                  1                     1-2
+d2                  1                     1-2
+d5                  1, 6                  1-2, 6-7
+d10                 1                     1-2
+
+Phrase query: "sales growth"
+Matched document    Starting positions    Phrase token ranges
+d3                  1                     1-2
+d5                  4                     4-5
+d7                  4                     4-5
+d8                  1                     1-2
+
+Boolean AND: "customer service AND sales growth"
+Intersection: d5
+
+Similarity for Boolean AND query: "customer service AND sales growth"
+Query vector length = 0.706444
+Query term      Weighted TF   Query TF-IDF  Normalized query weight
+customer        1.0000        0.1549        0.2193
+service         1.0000        0.3979        0.5633
+sales           1.0000        0.3979        0.5633
+growth          1.0000        0.3979        0.5633
+
+Matched document    Similarity
+d5                  0.6376
+Ranking (highest similarity first): d5

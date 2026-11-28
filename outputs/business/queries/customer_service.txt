@@ -1,0 +1,19 @@
+Phrase query: "customer service"
+Matched document    Starting positions    Phrase token ranges
+d1                  1                     1-2
+d2                  1                     1-2
+d5                  1, 6                  1-2, 6-7
+d10                 1                     1-2
+
+Similarity for phrase query: "customer service"
+Query vector length = 0.427026
+Query term      Weighted TF   Query TF-IDF  Normalized query weight
+customer        1.0000        0.1549        0.3627
+service         1.0000        0.3979        0.9319
+
+Matched document    Similarity
+d1                  1.0000
+d2                  0.6147
+d5                  0.4159
+d10                 0.2875
+Ranking (highest similarity first): d1 > d2 > d5 > d10
