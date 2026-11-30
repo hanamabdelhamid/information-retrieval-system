@@ -1,3 +1,5 @@
+# Run using: python -m streamlit run app.py
+
 import contextlib
 import io
 import re
@@ -42,15 +44,15 @@ def clean_name(name, label):
     return name
 
 
-def save_document(data_dir, name, text, overwrite=False):
+def save_document(data_dir, name, text):
     name = clean_name(name, "Document name")
     if not text.strip():
         raise ValueError("The document is empty.")
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     path = data_dir / f"{name}.txt"
-    if path.exists() and not overwrite:
-        raise ValueError(f"{path.name} already exists. Tick overwrite to replace it.")
+    if path.exists():
+        raise ValueError(f"{path.name} already exists. Choose a different name.")
     path.write_text(text.strip() + "\n", encoding="utf-8")
     read_text.clear()
     return path
@@ -243,32 +245,15 @@ def add_documents_form(data_dir):
         with st.form("new_document", clear_on_submit=True):
             name = st.text_input("Document name", placeholder="d11")
             text = st.text_area("Text", height=140)
-            overwrite = st.checkbox("Overwrite if it exists")
             created = st.form_submit_button("Create document")
         if created:
             try:
-                path = save_document(data_dir, name, text, overwrite)
+                path = save_document(data_dir, name, text)
             except ValueError as error:
                 st.error(str(error))
             else:
                 st.success(f"Saved {path.name}. Rebuild the index to search it.")
                 st.rerun()
-
-        files = st.file_uploader("Or upload .txt files", type="txt", accept_multiple_files=True)
-        if files and st.button("Save uploaded files"):
-            saved, failed = [], []
-            for file in files:
-                try:
-                    text = file.getvalue().decode("utf-8")
-                    saved.append(save_document(data_dir, Path(file.name).stem, text, overwrite=True).name)
-                except (ValueError, UnicodeDecodeError) as error:
-                    failed.append(f"{file.name}: {error}")
-            for message in failed:
-                st.error(message)
-            if saved:
-                st.success("Saved " + ", ".join(saved) + ". Rebuild the index to search them.")
-                if not failed:
-                    st.rerun()
 
 
 def documents_tab(data_dir):
